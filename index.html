@@ -266,13 +266,13 @@
 
     <script type="module">
       // =========================================================
-      // Firebase Config (นำค่าจาก Project Settings ใน Firebase Console มาวาง)
+      // Firebase Config (เชื่อมต่อ Realtime Database ด้านล่าง)
       // =========================================================
       const FIREBASE_CONFIG = {
-        apiKey: "YOUR_API_KEY", // วาง Web API Key ที่นี่ (ถ้าเป็น "YOUR_API_KEY" จะใช้ Local Demo Mode)
         databaseURL: "https://soccer-287cf-default-rtdb.asia-southeast1.firebasedatabase.app",
-        projectId: "YOUR_PROJECT_ID", // วาง Project ID ที่นี่
-        appId: "YOUR_APP_ID" // วาง App ID ที่นี่
+        apiKey: "YOUR_API_KEY", // (ตัวเลือกเพิ่มเติม) วาง Web API Key จาก Project Settings
+        projectId: "YOUR_PROJECT_ID", // (ตัวเลือกเพิ่มเติม) วาง Project ID
+        appId: "YOUR_APP_ID" // (ตัวเลือกเพิ่มเติม) วาง App ID
       };
 
       const DB_PATH = "futsal_king_of_court";
@@ -318,12 +318,16 @@
 
       const mutateState = async (updater) => {
         if (isLiveFirebase && dbRef && runTxFn) {
-          await runTxFn(dbRef, (cur) => updater(normalize(cur)));
-        } else {
-          appState = normalize(updater(normalize(loadDemo())));
-          localStorage.setItem(KEYS.demo, JSON.stringify(appState));
-          render();
+          try {
+            await runTxFn(dbRef, (cur) => updater(normalize(cur)));
+            return;
+          } catch {
+            setConnectionUI(false);
+          }
         }
+        appState = normalize(updater(normalize(loadDemo())));
+        localStorage.setItem(KEYS.demo, JSON.stringify(appState));
+        render();
       };
 
       const setConnectionUI = (live) => {
@@ -334,22 +338,29 @@
       };
 
       const initBackend = async () => {
-        const key = (FIREBASE_CONFIG.apiKey || "").trim();
-        if (!key || key === "YOUR_API_KEY") {
-          setConnectionUI(false);
-          appState = loadDemo();
-          render();
+        setConnectionUI(false);
+        appState = loadDemo();
+        render();
+
+        const dbUrl = (FIREBASE_CONFIG.databaseURL || "").trim().replace(/\/+$/, "");
+        if (!dbUrl || dbUrl.includes("YOUR_DATABASE_URL")) {
           window.addEventListener("storage", (e) => {
             if (e.key === KEYS.demo) { appState = loadDemo(); render(); }
           });
           return;
         }
+
+        const sdkConfig = { databaseURL: dbUrl };
+        if (FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.apiKey !== "YOUR_API_KEY") sdkConfig.apiKey = FIREBASE_CONFIG.apiKey.trim();
+        if (FIREBASE_CONFIG.projectId && FIREBASE_CONFIG.projectId !== "YOUR_PROJECT_ID") sdkConfig.projectId = FIREBASE_CONFIG.projectId.trim();
+        if (FIREBASE_CONFIG.appId && FIREBASE_CONFIG.appId !== "YOUR_APP_ID") sdkConfig.appId = FIREBASE_CONFIG.appId.trim();
+
         try {
           const [{ initializeApp }, { getDatabase, ref, onValue, runTransaction }] = await Promise.all([
             import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js"),
             import("https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js")
           ]);
-          const app = initializeApp(FIREBASE_CONFIG);
+          const app = initializeApp(sdkConfig);
           const db = getDatabase(app);
           dbRef = ref(db, DB_PATH);
           runTxFn = runTransaction;
