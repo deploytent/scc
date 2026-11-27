@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Futsal Queue — King of the Court</title>
+    <meta name="description" content="Real-time King of the Court futsal queue and scoreboard web application with Firebase Realtime Database and Local Demo Mode." />
+    <meta property="og:title" content="Futsal Queue — King of the Court" />
+    <meta property="og:description" content="Real-time King of the Court futsal queue and scoreboard web application." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              display: ['"Barlow Condensed"', '"Noto Sans Thai"', 'sans-serif'],
+              sans: ['"Noto Sans Thai"', 'system-ui', 'sans-serif'],
+            },
+          },
+        },
+      };
+    </script>
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      body {
+        background-color: #f4f7f9;
+        color: #0f172a;
+        font-family: 'Noto Sans Thai', system-ui, -apple-system, sans-serif;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .font-display {
+        font-family: 'Barlow Condensed', 'Noto Sans Thai', sans-serif;
+      }
+      .tabular-nums {
+        font-variant-numeric: tabular-nums;
+      }
+      @keyframes livePulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.35; }
+      }
+      .animate-live-dot {
+        animation: livePulse 1.6s ease-in-out infinite;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .animate-live-dot { animation: none; }
+      }
+    </style>
+  </head>
+  <body class="min-h-screen overflow-x-hidden bg-[#f4f7f9] pb-[env(safe-area-inset-bottom,16px)] text-slate-900 antialiased selection:bg-emerald-500/20">
+    <header class="sticky top-0 z-30 h-14 border-b border-slate-200/90 bg-white/95 backdrop-blur-md">
+      <div class="mx-auto flex h-full max-w-6xl items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6">
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="font-display text-xl sm:text-2xl font-extrabold tracking-wide text-slate-900 whitespace-nowrap shrink-0">
+            FUTSAL <span class="text-emerald-600">KING</span>
+          </span>
+          <span class="text-slate-300 hidden sm:inline" aria-hidden="true">/</span>
+          <div id="conn-indicator" class="flex items-center gap-2 text-xs font-semibold tracking-wide whitespace-nowrap shrink-0" aria-live="polite">
+            <span id="conn-dot" class="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-live-dot"></span>
+            <span id="conn-label" class="text-emerald-700">DEMO MODE</span>
+          </div>
+        </div>
+
+        <button
+          id="admin-auth-btn"
+          type="button"
+          class="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 transition-colors hover:border-emerald-600 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 whitespace-nowrap shrink-0"
+        >
+          <svg id="admin-lock-icon" class="h-4 w-4 text-emerald-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          <span id="admin-auth-label">Admin Login</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="mx-auto max-w-6xl px-3 py-4 sm:px-6 sm:py-7 space-y-4 sm:space-y-5">
+      <section id="admin-toolbar" class="hidden rounded-2xl border border-emerald-200 bg-white px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-sm" aria-label="เครื่องมือแอดมิน">
+        <div class="flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true"></span>
+            <span class="text-sm font-bold text-slate-900">โหมดแอดมิน</span>
+          </div>
+          <button
+            id="btn-clear-schedule"
+            type="button"
+            class="min-h-[44px] rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-bold text-rose-700 transition hover:bg-rose-100 active:scale-[0.98] whitespace-nowrap shrink-0"
+          >
+            ล้างตารางแข่ง
+          </button>
+        </div>
+      </section>
+      <section id="my-team-banner" class="hidden rounded-2xl border p-3.5 sm:p-4" aria-live="polite"></section>
+      <div class="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-12 lg:items-start">
+        <div class="space-y-4 sm:space-y-5 lg:col-span-7">
+          <section aria-labelledby="live-court-heading" class="rounded-2xl border border-slate-200 bg-white p-3 sm:p-6 shadow-sm">
+            <div class="mb-3 sm:mb-4 flex items-center justify-between gap-3">
+              <h1 id="live-court-heading" class="font-display text-xl sm:text-2xl font-extrabold tracking-wider text-emerald-700">
+                LIVE NOW
+              </h1>
+            </div>
+
+            <div id="court-empty" class="hidden rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-10 sm:py-12 text-center">
+              <p class="text-lg sm:text-xl font-semibold text-slate-700">รอทีมลงสนาม...</p>
+              <p class="mt-1.5 text-sm text-slate-500">เพิ่มทีมเข้าคิวเพื่อเริ่มการแข่งขันนัดแรกอัตโนมัติ</p>
+            </div>
+
+            <div id="court-active" class="space-y-4 sm:space-y-5">
+              <div class="grid grid-cols-[1fr_auto_1fr] items-stretch gap-2 sm:gap-4">
+                <div id="left-team-box" class="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 sm:p-4 text-center min-w-0">
+                  <div class="space-y-1.5 sm:space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] sm:text-xs font-medium text-slate-500">
+                      <span>ฝั่งซ้าย</span>
+                      <span id="left-streak" class="hidden font-semibold text-amber-700"></span>
+                    </div>
+                    <h2 id="left-name" class="text-base sm:text-2xl font-bold leading-snug text-slate-900 break-words min-h-[1.75rem] sm:min-h-[2rem]">-</h2>
+                  </div>
+                  <div class="mt-3 sm:mt-4 flex flex-col items-center gap-2.5 sm:gap-3">
+                    <div id="left-score" class="font-display text-5xl sm:text-7xl font-extrabold leading-none text-slate-900 tabular-nums">0</div>
+                    <div id="left-score-admin" class="hidden items-center gap-2">
+                      <button type="button" data-action="score" data-side="left" data-delta="-1" aria-label="ลดสกอร์ทีมซ้าย" class="min-h-[44px] min-w-[44px] sm:min-w-[48px] rounded-xl border border-slate-300 bg-white text-xl font-bold text-slate-700 transition hover:bg-slate-100 active:scale-95">-</button>
+                      <button type="button" data-action="score" data-side="left" data-delta="1" aria-label="เพิ่มสกอร์ทีมซ้าย" class="min-h-[44px] min-w-[44px] sm:min-w-[48px] rounded-xl bg-emerald-600 text-xl font-bold text-white transition hover:bg-emerald-700 active:scale-95">+</button>
+                    </div>
+                    <button id="left-disband-btn" type="button" class="hidden min-h-[40px] w-full items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100">ยุบทีม</button>
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-center px-0.5 sm:px-1">
+                  <span class="font-display text-lg sm:text-3xl font-extrabold tracking-widest text-slate-400">VS</span>
+                </div>
+
+                <div id="right-team-box" class="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 sm:p-4 text-center min-w-0">
+                  <div class="space-y-1.5 sm:space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] sm:text-xs font-medium text-slate-500">
+                      <span>ฝั่งขวา</span>
+                      <span id="right-streak" class="hidden font-semibold text-amber-700"></span>
+                    </div>
+                    <h2 id="right-name" class="text-base sm:text-2xl font-bold leading-snug text-slate-900 break-words min-h-[1.75rem] sm:min-h-[2rem]">รอคู่แข่งลงสนาม...</h2>
+                  </div>
+                  <div class="mt-3 sm:mt-4 flex flex-col items-center gap-2.5 sm:gap-3">
+                    <div id="right-score" class="font-display text-5xl sm:text-7xl font-extrabold leading-none text-slate-900 tabular-nums">0</div>
+                    <div id="right-score-admin" class="hidden items-center gap-2">
+                      <button type="button" data-action="score" data-side="right" data-delta="-1" aria-label="ลดสกอร์ทีมขวา" class="min-h-[44px] min-w-[44px] sm:min-w-[48px] rounded-xl border border-slate-300 bg-white text-xl font-bold text-slate-700 transition hover:bg-slate-100 active:scale-95">-</button>
+                      <button type="button" data-action="score" data-side="right" data-delta="1" aria-label="เพิ่มสกอร์ทีมขวา" class="min-h-[44px] min-w-[44px] sm:min-w-[48px] rounded-xl bg-emerald-600 text-xl font-bold text-white transition hover:bg-emerald-700 active:scale-95">+</button>
+                    </div>
+                    <button id="right-disband-btn" type="button" class="hidden min-h-[40px] w-full items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100">ยุบทีม</button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="admin-match-controls" class="hidden border-t border-slate-200 pt-3.5 sm:pt-4">
+                <div class="grid grid-cols-2 gap-2 sm:gap-2.5">
+                  <button id="btn-right-win" type="button" class="min-h-[48px] rounded-xl bg-emerald-600 px-3 py-3 text-sm sm:text-base font-bold text-white transition hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-40 disabled:pointer-events-none">
+                    ทีมซ้ายออก
+                  </button>
+                  <button id="btn-left-win" type="button" class="min-h-[48px] rounded-xl bg-emerald-600 px-3 py-3 text-sm sm:text-base font-bold text-white transition hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-40 disabled:pointer-events-none">
+                    ทีมขวาออก
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section id="next-up-card" aria-labelledby="next-up-heading" class="rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 sm:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="next-up-heading" class="font-display text-lg font-bold tracking-wider text-amber-800">
+                NEXT UP · เตรียมลงสนาม
+              </h2>
+              <span class="text-xs font-semibold text-amber-700">คิวลำดับที่ 1</span>
+            </div>
+            <div id="next-up-body" class="mt-2.5"></div>
+          </section>
+        </div>
+
+        <div class="space-y-4 sm:space-y-5 lg:col-span-5">
+          <section aria-labelledby="add-team-heading" class="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-5 shadow-sm">
+            <h2 id="add-team-heading" class="text-base sm:text-lg font-bold text-slate-900">เพิ่มทีมเข้าคิว</h2>
+            <form id="add-team-form" class="mt-3 flex flex-col gap-2.5 sm:flex-row" novalidate>
+              <label for="team-name-input" class="sr-only">ชื่อทีม</label>
+              <input
+                id="team-name-input"
+                type="text"
+                maxlength="40"
+                required
+                placeholder="พิมพ์ชื่อทีมของคุณ..."
+                class="min-h-[48px] flex-1 rounded-xl border border-slate-300 bg-slate-50 px-4 text-base text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              />
+              <button
+                type="submit"
+                class="min-h-[48px] w-full sm:w-auto rounded-xl bg-emerald-600 px-5 py-3 text-base font-bold text-white transition hover:bg-emerald-700 active:scale-[0.98] whitespace-nowrap shrink-0"
+              >
+                เพิ่มทีมเข้าคิว
+              </button>
+            </form>
+            <p id="add-team-error" class="mt-2 hidden text-xs font-medium text-rose-600" role="alert"></p>
+          </section>
+
+          <section aria-labelledby="queue-heading" class="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-5 shadow-sm">
+            <div class="mb-3 flex items-center justify-between gap-2">
+              <h2 id="queue-heading" class="text-base sm:text-lg font-bold text-slate-900">
+                ตารางคิวรอเล่น <span id="queue-count" class="ml-1 text-sm font-semibold text-emerald-700 tabular-nums">(0)</span>
+              </h2>
+            </div>
+
+            <div id="queue-empty" class="rounded-xl border border-dashed border-slate-300 bg-slate-50 py-8 text-center text-sm text-slate-500">
+              ยังไม่มีทีมรอในคิว
+            </div>
+
+            <ol id="queue-list" class="space-y-2.5"></ol>
+
+            <div id="admin-reset-wrap" class="mt-5 hidden border-t border-slate-200 pt-4">
+              <button
+                id="btn-reset-all"
+                type="button"
+                class="min-h-[44px] w-full rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-bold text-rose-700 transition hover:bg-rose-100"
+              >
+                ล้างข้อมูลทั้งหมด (Reset)
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <div id="login-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="login-modal-title">
+      <div class="w-full sm:max-w-sm max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-slate-200 bg-white p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <h2 id="login-modal-title" class="text-lg font-bold text-slate-900">Admin Login</h2>
+          <button id="login-close-btn" type="button" aria-label="ปิดหน้าต่างเข้าสู่ระบบ" class="min-h-[44px] min-w-[44px] rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900">✕</button>
+        </div>
+        <form id="login-form" class="mt-4 space-y-3.5" novalidate>
+          <div>
+            <label for="admin-username" class="mb-1.5 block text-xs font-semibold text-slate-700">Username</label>
+            <input id="admin-username" type="text" autocomplete="username" required class="min-h-[44px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 text-base sm:text-sm text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none" />
+          </div>
+          <div>
+            <label for="admin-password" class="mb-1.5 block text-xs font-semibold text-slate-700">Password</label>
+            <input id="admin-password" type="password" autocomplete="current-password" required class="min-h-[44px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 text-base sm:text-sm text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none" />
+          </div>
+          <p id="login-error" class="hidden text-xs font-medium text-rose-600" role="alert"></p>
+          <div class="flex gap-2.5 pt-1">
+            <button id="login-cancel-btn" type="button" class="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-slate-100 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-200">ยกเลิก</button>
+            <button type="submit" class="min-h-[44px] flex-1 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700">เข้าสู่ระบบ</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <div class="w-full sm:max-w-sm max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-slate-200 bg-white p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 shadow-2xl">
+        <h2 id="confirm-title" class="text-lg font-bold text-slate-900">ยืนยันการทำรายการ</h2>
+        <p id="confirm-message" class="mt-2 text-sm leading-relaxed text-slate-600"></p>
+        <div class="mt-5 flex gap-2.5">
+          <button id="confirm-cancel-btn" type="button" class="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-slate-100 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-200">ยกเลิก</button>
+          <button id="confirm-ok-btn" type="button" class="min-h-[44px] flex-1 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700">ยืนยัน</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module">
+      // =========================================================
+      // Firebase Config (นำค่าจาก Project Settings ใน Firebase Console มาวาง)
+      // =========================================================
+      const FIREBASE_CONFIG = {
+        apiKey: "YOUR_API_KEY", // วาง Web API Key ที่นี่ (ถ้าเป็น "YOUR_API_KEY" จะใช้ Local Demo Mode)
+        databaseURL: "https://soccer-287cf-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "YOUR_PROJECT_ID", // วาง Project ID ที่นี่
+        appId: "YOUR_APP_ID" // วาง App ID ที่นี่
+      };
+
+      const DB_PATH = "futsal_king_of_court";
+      const ADMIN_USER = "admin soccer";
+      const ADMIN_PASS = "soc123";
+      const KEYS = {
+        admin: "futsal_is_admin",
+        myTeam: "futsal_my_team_id",
+        demo: "futsal_demo_state_v2"
+      };
+
+      let appState = { court: { left: null, right: null }, score: { left: 0, right: 0 }, queue: [] };
+      let isAdmin = localStorage.getItem(KEYS.admin) === "1";
+      let myTeamId = localStorage.getItem(KEYS.myTeam) || null;
+      let isLiveFirebase = false;
+      let dbRef = null;
+      let runTxFn = null;
+      let pendingConfirm = null;
+
+      const $ = (id) => document.getElementById(id);
+      const genId = () => `team_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+
+      const normalize = (raw) => {
+        const s = raw && typeof raw === "object" ? raw : {};
+        const c = s.court && typeof s.court === "object" ? s.court : {};
+        const sc = s.score && typeof s.score === "object" ? s.score : {};
+        const q = Array.isArray(s.queue) ? s.queue : s.queue && typeof s.queue === "object" ? Object.values(s.queue) : [];
+        const toTeam = (t) => (t && typeof t.id === "string" && typeof t.name === "string"
+          ? { id: t.id, name: t.name, streak: Math.max(0, Number(t.streak) || 0) }
+          : null);
+        return {
+          court: { left: toTeam(c.left), right: toTeam(c.right) },
+          score: { left: Math.max(0, Number(sc.left) || 0), right: Math.max(0, Number(sc.right) || 0) },
+          queue: q.map(toTeam).filter(Boolean)
+        };
+      };
+
+      const loadDemo = () => {
+        const saved = localStorage.getItem(KEYS.demo);
+        if (saved === null) return normalize(null);
+        try { return normalize(JSON.parse(saved)); } catch { return normalize(null); }
+      };
+
+      const mutateState = async (updater) => {
+        if (isLiveFirebase && dbRef && runTxFn) {
+          await runTxFn(dbRef, (cur) => updater(normalize(cur)));
+        } else {
+          appState = normalize(updater(normalize(loadDemo())));
+          localStorage.setItem(KEYS.demo, JSON.stringify(appState));
+          render();
+        }
+      };
+
+      const setConnectionUI = (live) => {
+        isLiveFirebase = live;
+        $("conn-label").textContent = live ? "LIVE" : "DEMO MODE";
+        $("conn-label").className = live ? "text-emerald-700" : "text-amber-700";
+        $("conn-dot").className = `h-2.5 w-2.5 rounded-full animate-live-dot ${live ? "bg-emerald-500" : "bg-amber-500"}`;
+      };
+
+      const initBackend = async () => {
+        const key = (FIREBASE_CONFIG.apiKey || "").trim();
+        if (!key || key === "YOUR_API_KEY") {
+          setConnectionUI(false);
+          appState = loadDemo();
+          render();
+          window.addEventListener("storage", (e) => {
+            if (e.key === KEYS.demo) { appState = loadDemo(); render(); }
+          });
+          return;
+        }
+        try {
+          const [{ initializeApp }, { getDatabase, ref, onValue, runTransaction }] = await Promise.all([
+            import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js"),
+            import("https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js")
+          ]);
+          const app = initializeApp(FIREBASE_CONFIG);
+          const db = getDatabase(app);
+          dbRef = ref(db, DB_PATH);
+          runTxFn = runTransaction;
+          onValue(dbRef, (snap) => {
+            setConnectionUI(true);
+            appState = normalize(snap.val());
+            render();
+          }, () => {
+            setConnectionUI(false);
+            appState = loadDemo();
+            render();
+          });
+        } catch {
+          setConnectionUI(false);
+          appState = loadDemo();
+          render();
+        }
+      };
+
+      const esc = (str) => String(str).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+
+      const getMyTeamInfo = () => {
+        if (!myTeamId) return null;
+        const { left, right } = appState.court;
+        if (left?.id === myTeamId || right?.id === myTeamId) {
+          const team = left?.id === myTeamId ? left : right;
+          return left && right
+            ? { type: "playing", team, text: "กำลังลงแข่งอยู่ในสนาม!" }
+            : { type: "waiting", team, text: "อยู่ในสนาม (รอคู่แข่งลงสนาม)" };
+        }
+        const idx = appState.queue.findIndex((t) => t.id === myTeamId);
+        if (idx === 0) return { type: "next", team: appState.queue[0], text: "อยู่คิวที่ 1 (เตรียมลงสนามคู่ถัดไป!)" };
+        if (idx > 0) return { type: "queued", team: appState.queue[idx], text: `อยู่คิวที่ ${idx + 1}` };
+        return null;
+      };
+
+      const confirmDisband = (team) => openConfirm(
+        "ยืนยันยุบทีม",
+        `ต้องการยุบทีม "${team.name}" ออกจากระบบใช่หรือไม่?`,
+        async () => {
+          await disbandTeamById(team.id);
+          if (myTeamId === team.id) {
+            myTeamId = null;
+            localStorage.removeItem(KEYS.myTeam);
+            render();
+          }
+        },
+        true
+      );
+
+      const renderMyTeamBanner = () => {
+        const el = $("my-team-banner");
+        const info = getMyTeamInfo();
+        if (!info) {
+          el.className = "hidden";
+          el.innerHTML = "";
+          return;
+        }
+        const styles = {
+          playing: "border-emerald-300 bg-emerald-50 text-emerald-950",
+          waiting: "border-emerald-200 bg-emerald-50/70 text-emerald-950",
+          next: "border-amber-300 bg-amber-50 text-amber-950",
+          queued: "border-slate-200 bg-white text-slate-900 shadow-sm"
+        };
+        el.className = `rounded-2xl border p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3 ${styles[info.type]}`;
+        el.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-medium text-slate-600">ทีมของคุณ · <span class="font-bold text-slate-900">${esc(info.team.name)}</span></div>
+            <div class="mt-0.5 text-base sm:text-lg font-bold text-slate-900">${esc(info.text)}</div>
+          </div>
+          <button id="my-team-disband-btn" type="button" class="min-h-[44px] rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-bold text-rose-700 transition hover:bg-rose-100 whitespace-nowrap shrink-0">ยุบทีม</button>
+        `;
+        $("my-team-disband-btn").onclick = () => confirmDisband(info.team);
+      };
+
+      const renderCourtSlot = (side, team, score) => {
+        const nameEl = $(`${side}-name`);
+        const scoreEl = $(`${side}-score`);
+        const streakEl = $(`${side}-streak`);
+        const scoreAdminEl = $(`${side}-score-admin`);
+        const disbandBtn = $(`${side}-disband-btn`);
+
+        scoreEl.textContent = String(score);
+        if (!team) {
+          nameEl.textContent = side === "right" ? "รอคู่แข่งลงสนาม..." : "รอทีมลงสนาม...";
+          nameEl.className = "text-sm sm:text-xl font-semibold text-slate-400 min-h-[1.75rem] sm:min-h-[2rem]";
+          streakEl.classList.add("hidden");
+          scoreAdminEl.className = "hidden";
+          disbandBtn.className = "hidden";
+          return;
+        }
+        nameEl.textContent = team.name;
+        nameEl.className = "text-base sm:text-2xl font-bold leading-snug text-slate-900 break-words min-h-[1.75rem] sm:min-h-[2rem]";
+        if (team.streak > 0) {
+          streakEl.textContent = `🔥 ชนะ ${team.streak} นัดติด`;
+          streakEl.classList.remove("hidden");
+        } else {
+          streakEl.classList.add("hidden");
+        }
+        scoreAdminEl.className = isAdmin ? "flex items-center gap-2" : "hidden";
+        disbandBtn.className = isAdmin ? "inline-flex min-h-[40px] w-full items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100" : "hidden";
+        disbandBtn.setAttribute("aria-label", `ยุบทีม ${team.name}`);
+        disbandBtn.onclick = () => confirmDisband(team);
+      };
+
+      const renderNextUp = () => {
+        const q = appState.queue;
+        const body = $("next-up-body");
+        if (q.length === 0) {
+          body.innerHTML = `<p class="text-sm text-slate-500">ยังไม่มีทีมรอคิวถัดไป</p>`;
+          return;
+        }
+        const first = q[0];
+        const second = q[1];
+        body.innerHTML = `
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <span class="text-xl sm:text-2xl font-bold text-slate-900 break-words">${esc(first.name)}</span>
+            <span class="text-xs sm:text-sm font-semibold text-amber-800">เตรียมวอร์ม! รอพบผู้ชนะคู่ปัจจุบัน</span>
+          </div>
+          ${second ? `<p class="mt-1.5 text-xs sm:text-sm text-slate-600">คิวถัดไป: <span class="font-semibold text-slate-900">${esc(second.name)}</span></p>` : ""}
+        `;
+      };
+
+      const renderQueue = () => {
+        const q = appState.queue;
+        $("queue-count").textContent = `(${q.length})`;
+        $("queue-empty").classList.toggle("hidden", q.length > 0);
+        const list = $("queue-list");
+        list.innerHTML = "";
+        q.forEach((team, idx) => {
+          const isNext = idx === 0;
+          const li = document.createElement("li");
+          li.className = `flex flex-wrap items-center justify-between gap-2.5 rounded-xl border p-3 sm:p-3.5 transition ${
+            isNext ? "border-amber-300 bg-amber-50/80" : "border-slate-200 bg-slate-50/70"
+          }`;
+
+          const left = document.createElement("div");
+          left.className = "flex items-center gap-3 min-w-0 flex-1";
+          left.innerHTML = `
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-display text-lg font-bold tabular-nums ${
+              isNext ? "bg-amber-400 text-slate-950" : "bg-slate-200 text-slate-700"
+            }">${idx + 1}</span>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-base font-bold text-slate-900 break-words">${esc(team.name)}</span>
+                ${isNext ? `<span class="rounded-md bg-amber-400 px-2 py-0.5 text-[11px] font-extrabold text-slate-950 whitespace-nowrap">NEXT (เตรียมตัว)</span>` : ""}
+              </div>
+            </div>
+          `;
+
+          li.appendChild(left);
+
+          if (isAdmin) {
+            const actions = document.createElement("div");
+            actions.className = "flex items-center gap-1.5 shrink-0";
+
+            const upBtn = document.createElement("button");
+            upBtn.type = "button";
+            upBtn.disabled = idx === 0;
+            upBtn.className = "min-h-[44px] min-w-[44px] rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-35";
+            upBtn.textContent = "↑";
+            upBtn.setAttribute("aria-label", `เลื่อน ${team.name} ขึ้น`);
+            upBtn.onclick = () => moveQueue(idx, -1);
+
+            const downBtn = document.createElement("button");
+            downBtn.type = "button";
+            downBtn.disabled = idx === q.length - 1;
+            downBtn.className = "min-h-[44px] min-w-[44px] rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-35";
+            downBtn.textContent = "↓";
+            downBtn.setAttribute("aria-label", `เลื่อน ${team.name} ลง`);
+            downBtn.onclick = () => moveQueue(idx, 1);
+
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "min-h-[44px] min-w-[44px] rounded-lg border border-rose-200 bg-rose-50 text-sm font-bold text-rose-700 hover:bg-rose-100";
+            delBtn.textContent = "✕";
+            delBtn.setAttribute("aria-label", `ยุบทีม ${team.name}`);
+            delBtn.onclick = () => confirmDisband(team);
+
+            actions.append(upBtn, downBtn, delBtn);
+            li.appendChild(actions);
+          }
+
+          list.appendChild(li);
+        });
+      };
+
+      const render = () => {
+        $("admin-auth-label").textContent = isAdmin ? "Logout (Admin)" : "Admin Login";
+        $("admin-lock-icon").classList.toggle("hidden", isAdmin);
+        $("admin-toolbar").classList.toggle("hidden", !isAdmin);
+        $("admin-match-controls").classList.toggle("hidden", !isAdmin);
+        $("admin-reset-wrap").classList.toggle("hidden", !isAdmin);
+
+        const hasAnyCourt = Boolean(appState.court.left || appState.court.right);
+        const fullCourt = Boolean(appState.court.left && appState.court.right);
+        $("court-empty").classList.toggle("hidden", hasAnyCourt);
+        $("court-active").classList.toggle("hidden", !hasAnyCourt);
+
+        renderCourtSlot("left", appState.court.left, appState.score.left);
+        renderCourtSlot("right", appState.court.right, appState.score.right);
+
+        $("btn-left-win").disabled = !fullCourt;
+        $("btn-right-win").disabled = !fullCourt;
+
+        renderMyTeamBanner();
+        renderNextUp();
+        renderQueue();
+      };
+
+      const moveQueue = (idx, dir) => mutateState((s) => {
+        const t = idx + dir;
+        if (idx >= 0 && t >= 0 && idx < s.queue.length && t < s.queue.length) {
+          [s.queue[idx], s.queue[t]] = [s.queue[t], s.queue[idx]];
+        }
+        return s;
+      });
+
+      const disbandTeamById = (teamId) => mutateState((s) => {
+        if (s.court.left?.id === teamId) {
+          s.court.left = s.queue.shift() || null;
+          if (!s.court.left && s.court.right) {
+            s.court.left = s.court.right;
+            s.court.right = null;
+          }
+          s.score = { left: 0, right: 0 };
+          return s;
+        }
+        if (s.court.right?.id === teamId) {
+          s.court.right = s.queue.shift() || null;
+          s.score = { left: 0, right: 0 };
+          return s;
+        }
+        const idx = s.queue.findIndex((t) => t.id === teamId);
+        if (idx !== -1) s.queue.splice(idx, 1);
+        return s;
+      });
+
+      const openConfirm = (title, msg, onConfirm, danger = false) => {
+        $("confirm-title").textContent = title;
+        $("confirm-message").textContent = msg;
+        $("confirm-ok-btn").className = `min-h-[44px] flex-1 rounded-xl px-4 text-sm font-bold text-white ${
+          danger ? "bg-rose-600 hover:bg-rose-700" : "bg-emerald-600 hover:bg-emerald-700"
+        }`;
+        pendingConfirm = onConfirm;
+        $("confirm-modal").classList.remove("hidden");
+        $("confirm-modal").classList.add("flex");
+      };
+
+      const closeConfirm = () => {
+        pendingConfirm = null;
+        $("confirm-modal").classList.add("hidden");
+        $("confirm-modal").classList.remove("flex");
+      };
+
+      const openLoginModal = () => {
+        $("login-error").classList.add("hidden");
+        $("login-form").reset();
+        $("login-modal").classList.remove("hidden");
+        $("login-modal").classList.add("flex");
+        $("admin-username").focus();
+      };
+
+      const closeLoginModal = () => {
+        $("login-modal").classList.add("hidden");
+        $("login-modal").classList.remove("flex");
+      };
+
+      $("admin-auth-btn").onclick = () => {
+        if (isAdmin) {
+          isAdmin = false;
+          localStorage.removeItem(KEYS.admin);
+          render();
+        } else {
+          openLoginModal();
+        }
+      };
+
+      $("login-close-btn").onclick = closeLoginModal;
+      $("login-cancel-btn").onclick = closeLoginModal;
+      $("confirm-cancel-btn").onclick = closeConfirm;
+      $("confirm-ok-btn").onclick = async () => {
+        const fn = pendingConfirm;
+        closeConfirm();
+        if (fn) await fn();
+      };
+
+      $("login-form").onsubmit = (e) => {
+        e.preventDefault();
+        const u = $("admin-username").value.trim();
+        const p = $("admin-password").value;
+        if (u === ADMIN_USER && p === ADMIN_PASS) {
+          isAdmin = true;
+          localStorage.setItem(KEYS.admin, "1");
+          closeLoginModal();
+          render();
+        } else {
+          $("login-error").textContent = "Username หรือ Password ไม่ถูกต้อง";
+          $("login-error").classList.remove("hidden");
+        }
+      };
+
+      $("add-team-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const input = $("team-name-input");
+        const err = $("add-team-error");
+        const name = input.value.trim();
+        if (!name) {
+          err.textContent = "กรุณากรอกชื่อทีมก่อนกดเพิ่มเข้าคิว";
+          err.classList.remove("hidden");
+          input.focus();
+          return;
+        }
+        err.classList.add("hidden");
+        const id = genId();
+        myTeamId = id;
+        localStorage.setItem(KEYS.myTeam, id);
+        input.value = "";
+        await mutateState((s) => {
+          s.queue.push({ id, name, streak: 0 });
+          if (!s.court.left && s.queue.length) s.court.left = s.queue.shift();
+          if (!s.court.right && s.queue.length) s.court.right = s.queue.shift();
+          return s;
+        });
+      };
+
+      document.querySelectorAll('[data-action="score"]').forEach((btn) => {
+        btn.onclick = () => {
+          const side = btn.dataset.side;
+          const delta = Number(btn.dataset.delta);
+          mutateState((s) => {
+            s.score[side] = Math.max(0, s.score[side] + delta);
+            return s;
+          });
+        };
+      });
+
+      $("btn-left-win").onclick = () => {
+        if (!appState.court.left || !appState.court.right) return;
+        openConfirm(
+          "ยืนยันทีมขวาออก",
+          `ส่ง "${appState.court.right.name}" ไปต่อท้ายคิว และให้ "${appState.court.left.name}" อยู่ในสนามต่อ?`,
+          () => mutateState((s) => {
+            if (!s.court.left || !s.court.right) return s;
+            const loser = { id: s.court.right.id, name: s.court.right.name, streak: 0 };
+            s.queue.push(loser);
+            s.court.left = { ...s.court.left, streak: s.court.left.streak + 1 };
+            s.court.right = s.queue.shift() || null;
+            s.score = { left: 0, right: 0 };
+            return s;
+          })
+        );
+      };
+
+      $("btn-right-win").onclick = () => {
+        if (!appState.court.left || !appState.court.right) return;
+        openConfirm(
+          "ยืนยันทีมซ้ายออก",
+          `ส่ง "${appState.court.left.name}" ไปต่อท้ายคิว และให้ "${appState.court.right.name}" อยู่ในสนามต่อ?`,
+          () => mutateState((s) => {
+            if (!s.court.left || !s.court.right) return s;
+            const loser = { id: s.court.left.id, name: s.court.left.name, streak: 0 };
+            s.queue.push(loser);
+            s.court.right = { ...s.court.right, streak: s.court.right.streak + 1 };
+            s.court.left = s.queue.shift() || null;
+            s.score = { left: 0, right: 0 };
+            return s;
+          })
+        );
+      };
+
+      const clearAllSchedule = async () => {
+        await mutateState(() => ({ court: { left: null, right: null }, score: { left: 0, right: 0 }, queue: [] }));
+        if (myTeamId) {
+          myTeamId = null;
+          localStorage.removeItem(KEYS.myTeam);
+          render();
+        }
+      };
+
+      $("btn-clear-schedule").onclick = () => openConfirm(
+        "ยืนยันล้างตารางแข่ง",
+        "ทีมในสนาม สกอร์ และตารางคิวรอเล่นทั้งหมดจะถูกล้างออก ยืนยันหรือไม่?",
+        clearAllSchedule,
+        true
+      );
+
+      $("btn-reset-all").onclick = () => openConfirm(
+        "ล้างข้อมูลทั้งหมด (Reset)",
+        "ทีมในสนาม สกอร์ และรายชื่อคิวทั้งหมดจะถูกล้างออก ยืนยันหรือไม่?",
+        clearAllSchedule,
+        true
+      );
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") { closeLoginModal(); closeConfirm(); }
+      });
+
+      initBackend();
+    </script>
+  </body>
+</html>

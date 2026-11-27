@@ -1,0 +1,6 @@
+{
+  "name": "Futsal Queue — King of the Court",
+  "description": "Real-time King of the Court futsal queue and scoreboard web application with Firebase Realtime Database and Local Demo Mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
